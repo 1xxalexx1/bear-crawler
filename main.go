@@ -25,12 +25,22 @@ type LoopData struct {
 	fErr          error
 }
 
+type ProgConf struct {
+	maxDepth int
+	maxPages int
+	delay    int
+}
+
 func main() {
 	var data LoopData
 	data.links = append(data.links, "https://en.wikipedia.org/wiki/Bear")
 	data.file, data.fErr = os.Create("output.md")
 	defer data.file.Close()
-	mainLoop(&data)
+	// mainLoop(&data)
+	proccessOnePage(&data, 0)
+	for i, _ := range data.links {
+		proccessOnePage(&data, i)
+	}
 }
 
 var keywords = []string{"mammal", "forest", "honey", "grizzly", "polar", "black", "tree", "claw", "fur", "cub", "gay", "hibernation", "nature", "grizzlies", "hibernating", "hibernation", "hibernate", "animal", "animalistic", "ursid", "ursidae"}
@@ -128,68 +138,131 @@ func findMatches(bearSentences []string) []string {
 	return matches
 }
 
+// func mainLoop(data *LoopData) {
+// 	data.resp, data.err = getResponse(data.links[0])
+//
+// 	if data.err != nil {
+// 		fmt.Println("fetch failed:", data.err)
+// 	}
+// 	defer data.resp.Body.Close()
+// 	if data.resp.StatusCode != http.StatusOK {
+// 		fmt.Println("bad status:", data.resp.Status)
+// 	}
+// 	var temp []string
+// 	temp, data.wholeText, data.err = tokenizerLoop(data.resp.Body)
+//
+// 	for _, st := range temp {
+// 		data.links = append(data.links, st)
+// 	}
+//
+// 	for i, link := range data.links {
+// 		fmt.Println("Link ", i+1)
+// 		fmt.Fprintf(data.file, "# Link %v \n", i+1)
+// 		if strings.HasPrefix(link, "http") {
+// 			data.resp, data.err = getResponse(link)
+//
+// 			if data.err != nil {
+// 				fmt.Println("fetch failed:", data.err)
+// 			}
+// 			defer data.resp.Body.Close()
+// 			if data.resp.StatusCode != http.StatusOK {
+// 				fmt.Println("bad status:", data.resp.Status)
+// 			}
+// 			data.links, data.wholeText, data.err = tokenizerLoop(data.resp.Body)
+// 			if data.fErr == nil {
+// 				fmt.Fprintf(data.file, "**Link:** %v \n", link)
+// 				if data.err == nil {
+// 					data.howManyBears = len(bearRe.FindAllString(data.wholeText, -1))
+// 					data.bearSentences = findBearSentences(data.wholeText)
+// 					data.matches = findMatches(data.bearSentences)
+// 					fmt.Println("Bear count: ", data.howManyBears)
+// 					fmt.Println("Sentence count that mentions the word bear: ", len(data.bearSentences))
+// 					fmt.Println("Number of found links: ", len(data.links))
+// 					fmt.Println("Number of matches: ", len(data.matches))
+//
+// 					fmt.Fprintf(data.file, "**Bear count:** %v \n", data.howManyBears)
+// 					fmt.Fprintf(data.file, "**Sentence count that mentions the word bear:** %v \n", len(data.bearSentences))
+// 					fmt.Fprintf(data.file, "**Number of found links:** %v \n", len(data.links))
+// 					fmt.Fprintf(data.file, "**Number of matches:** %v \n", len(data.matches))
+// 					fmt.Fprintf(data.file, "## Matches \n")
+// 					for j, mat := range data.matches {
+// 						fmt.Fprintf(data.file, "**Match %v:** %v \n", j+1, mat)
+// 					}
+// 				} else {
+// 					fmt.Fprintf(data.file, "**Link has failed somewhere somehow:** %v** \n", data.err)
+// 				}
+// 			} else {
+// 				fmt.Println("File could not be trunctated or created. Only log is in the terminal. ", data.fErr)
+// 			}
+// 		} else {
+//
+// 			fmt.Println("This link is not an http/s link.")
+// 			fmt.Fprintf(data.file, "**Link:** %v \n", link)
+// 			fmt.Fprintf(data.file, "Link was not http/s \n")
+// 		}
+// 		fmt.Println("______________________________________________")
+// 	}
+// }
+//
+
 func mainLoop(data *LoopData) {
-	data.resp, data.err = getResponse(data.links[0])
-
-	if data.err != nil {
-		fmt.Println("fetch failed:", data.err)
+	// needed to load all links on one page so it doesnt stall
+	proccessOnePage(data, 0)
+	for i, _ := range data.links {
+		proccessOnePage(data, i)
 	}
-	defer data.resp.Body.Close()
-	if data.resp.StatusCode != http.StatusOK {
-		fmt.Println("bad status:", data.resp.Status)
-	}
-	var temp []string
-	temp, data.wholeText, data.err = tokenizerLoop(data.resp.Body)
+}
 
-	for _, st := range temp {
-		data.links = append(data.links, st)
-	}
+func proccessOnePage(data *LoopData, linkCount int) {
+	fmt.Println("Link ", linkCount+1)
+	fmt.Fprintf(data.file, "# Link %v \n", linkCount+1)
+	if strings.HasPrefix(data.links[linkCount], "http") {
+		data.resp, data.err = getResponse(data.links[linkCount])
 
-	for i, link := range data.links {
-		fmt.Println("Link ", i+1)
-		fmt.Fprintf(data.file, "# Link %v \n", i+1)
-		if strings.HasPrefix(link, "http") {
-			data.resp, data.err = getResponse(link)
+		if data.err != nil {
+			fmt.Println("fetch failed:", data.err)
+			return
+		}
+		defer data.resp.Body.Close()
+		if data.resp.StatusCode != http.StatusOK {
+			fmt.Println("bad status:", data.resp.Status)
+		}
+		var tempLinks []string
+		tempLinks, data.wholeText, data.err = tokenizerLoop(data.resp.Body)
+		data.links = append(data.links, tempLinks...)
+		if data.fErr == nil {
+			fmt.Fprintf(data.file, "**Link:** %v \n", data.links[linkCount])
+			if data.err == nil {
+				data.howManyBears = len(bearRe.FindAllString(data.wholeText, -1))
+				data.bearSentences = findBearSentences(data.wholeText)
+				data.matches = findMatches(data.bearSentences)
+				fmt.Println("Bear count: ", data.howManyBears)
+				fmt.Println("Sentence count that mentions the word bear: ", len(data.bearSentences))
+				fmt.Println("Number of found links: ", len(data.links))
+				fmt.Println("Number of matches: ", len(data.matches))
 
-			if data.err != nil {
-				fmt.Println("fetch failed:", data.err)
-			}
-			defer data.resp.Body.Close()
-			if data.resp.StatusCode != http.StatusOK {
-				fmt.Println("bad status:", data.resp.Status)
-			}
-			data.links, data.wholeText, data.err = tokenizerLoop(data.resp.Body)
-			if data.fErr == nil {
-				fmt.Fprintf(data.file, "**Link:** %v \n", link)
-				if data.err == nil {
-					data.howManyBears = len(bearRe.FindAllString(data.wholeText, -1))
-					data.bearSentences = findBearSentences(data.wholeText)
-					data.matches = findMatches(data.bearSentences)
-					fmt.Println("Bear count: ", data.howManyBears)
-					fmt.Println("Sentence count that mentions the word bear: ", len(data.bearSentences))
-					fmt.Println("Number of found links: ", len(data.links))
-					fmt.Println("Number of matches: ", len(data.matches))
-
-					fmt.Fprintf(data.file, "**Bear count:** %v \n", data.howManyBears)
-					fmt.Fprintf(data.file, "**Sentence count that mentions the word bear:** %v \n", len(data.bearSentences))
-					fmt.Fprintf(data.file, "**Number of found links:** %v \n", len(data.links))
-					fmt.Fprintf(data.file, "**Number of matches:** %v \n", len(data.matches))
-					fmt.Fprintf(data.file, "## Matches \n")
-					for j, mat := range data.matches {
-						fmt.Fprintf(data.file, "**Match %v:** %v \n", j+1, mat)
-					}
-				} else {
-					fmt.Fprintf(data.file, "**Link has failed somewhere somehow:** %v** \n", data.err)
+				fmt.Fprintf(data.file, "**Bear count:** %v \n", data.howManyBears)
+				fmt.Fprintf(data.file, "**Sentence count that mentions the word bear:** %v \n", len(data.bearSentences))
+				fmt.Fprintf(data.file, "**Number of found links:** %v \n", len(data.links))
+				fmt.Fprintf(data.file, "**Number of matches:** %v \n", len(data.matches))
+				fmt.Fprintf(data.file, "## Matches \n")
+				for j, mat := range data.matches {
+					fmt.Fprintf(data.file, "**Match %v:** %v \n", j+1, mat)
 				}
 			} else {
-				fmt.Println("File could not be trunctated or created. Only log is in the terminal. ", data.fErr)
+				fmt.Fprintf(data.file, "**Link has failed somewhere somehow:** %v** \n", data.err)
+				return
 			}
 		} else {
-
-			fmt.Println("This link is not an http/s link.")
-			fmt.Fprintf(data.file, "**Link:** %v \n", link)
-			fmt.Fprintf(data.file, "Link was not http/s \n")
+			fmt.Println("File could not be trunctated or created. Only log is in the terminal. ", data.fErr)
 		}
-		fmt.Println("______________________________________________")
+	} else {
+
+		fmt.Println("This link is not an http/s link.")
+		fmt.Fprintf(data.file, "**Link:** %v \n", data.links[linkCount])
+		fmt.Fprintf(data.file, "Link was not http/s \n")
+		return
 	}
+	fmt.Println("______________________________________________")
+
 }
